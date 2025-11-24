@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RL Scheduler Deployment Demo</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the grid and responsive design */
+        .slot-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(2rem, 1fr));
+            gap: 2px;
+            padding: 4px;
+        }
+        .slot {
+            height: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.6rem;
+            font-weight: bold;
+            border-radius: 4px;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .slot-available {
+            background-color: #d1fae5; /* Green 100 */
+            color: #065f46; /* Green 800 */
+            cursor: pointer;
+        }
+        .slot-available:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .slot-booked {
+            background-color: #6ee7b7; /* Green 300 */
+            color: #047857; /* Green 700 */
+        }
+        .slot-full {
+            background-color: #e5e7eb; /* Gray 200 */
+            color: #9ca3af; /* Gray 400 */
+            cursor: not-allowed;
+        }
+        .text-inter {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style for the button */
+        .primary-button {
+            transition: all 0.15s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .primary-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-inter min-h-screen p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-extrabold text-teal-700">RL-Driven Scheduling Demo</h1>
+            <p class="text-gray-500 mt-1">Simulate appointment requests and observe the DQN agent's policy in action.</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Scheduling Input Panel (Left Column) -->
+            <div class="lg:col-span-1 space-y-6">
+                
+                <!-- Patient Input Card -->
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                    <h2 class="text-xl font-semibold mb-4 text-teal-600">New Patient Request</h2>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label for="priority" class="block text-sm font-medium text-gray-700">Priority (1=Low, 5=High)</label>
+                            <input type="number" id="priority" value="3" min="1" max="5" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-teal-500 focus:border-teal-500">
+                        </div>
+                        <div>
+                            <label for="duration" class="block text-sm font-medium text-gray-700">Requested Duration (Minutes)</label>
+                            <select id="duration" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-teal-500 focus:border-teal-500">
+                                <option value="15">15 min (P1)</option>
+                                <option value="30" selected>30 min (P2)</option>
+                                <option value="45">45 min (P3)</option>
+                                <option value="60">60 min (P4)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="maxLeadTime" class="block text-sm font-medium text-gray-700">Max Acceptable Wait (Days)</label>
+                            <input type="number" id="maxLeadTime" value="7" min="1" max="30" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-teal-500 focus:border-teal-500">
+                        </div>
+                    </div>
+                    
+                    <button id="requestBtn" onclick="requestAppointment()"
+                        class="primary-button mt-6 w-full bg-teal-500 text-white py-3 rounded-lg font-bold hover:bg-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-500 focus:ring-opacity-50">
+                        Process Appointment Request
+                    </button>
+                    
+                    <button id="timeStepBtn" onclick="simulateTimeStep()"
+                        class="primary-button mt-3 w-full bg-gray-300 text-gray-800 py-3 rounded-lg font-bold hover:bg-gray-400 focus:outline-none focus:ring-4 focus:ring-gray-400 focus:ring-opacity-50">
+                        Simulate Time Step (Clear Slots)
+                    </button>
+                </div>
+                
+                <!-- Key Metrics Card -->
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                    <h2 class="text-xl font-semibold mb-4 text-gray-700">System Metrics (KPIs)</h2>
+                    <div id="metricsDisplay" class="space-y-2 text-sm">
+                        <!-- Metrics injected here -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Schedule Visualization (Right Columns) -->
+            <div class="lg:col-span-2 space-y-8">
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                    <h2 class="text-xl font-semibold mb-4 text-gray-700">Provider Schedule (Today)</h2>
+                    
+                    <div id="providerSchedules" class="space-y-6">
+                        <!-- Schedules will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Simulation Log -->
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                    <h2 class="text-xl font-semibold mb-4 text-gray-700">Simulation Log</h2>
+                    <div id="simulationLog" class="h-64 overflow-y-auto p-3 bg-gray-50 rounded-lg text-xs font-mono">
+                        <!-- Log entries injected here -->
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <script>
+        // --- CORE ENVIRONMENT PARAMETERS ---
+        const APPOINTMENT_SLOT_DURATION = 15; // Minutes
+        const DAILY_HOURS = 8;
+        const DAILY_SLOTS = DAILY_HOURS * 60 / APPOINTMENT_SLOT_DURATION; // 32 slots (8 hours * 4 slots/hr)
+        const NUM_PROVIDERS = 2;
+        const MAX_QUEUE_SIZE = 5;
+
+        // --- GLOBAL STATE ---
+        let schedule = []; // 2D array: [Provider][Slot] = {id, duration_slots}
+        let patientQueue = []; // Array of patient objects waiting for assignment
+        let nextPatientId = 1001;
+        let timeStepCounter = 0;
+        let totalPatientsScheduled = 0;
+        let totalWaitSteps = 0; // Wait time is measured in decision steps
+        let cumulativeReward = 0;
+
+        // --- REWARD COEFFICIENTS (Matching Python Model) ---
+        const R_SUCCESS_BASE = 5.0;
+        const C_WAIT_STEP = 0.5;
+        const C_LOST_PATIENT = 10.0;
+        const C_IDLE_SLOT = 0.1;
+
+        // --- Utility Functions ---
+
+        function initEnvironment() {
+            // Initialize schedule: 2 Providers, DAILY_SLOTS slots, all empty (0)
+            schedule = Array(NUM_PROVIDERS).fill(0).map(() => 
+                Array(DAILY_SLOTS).fill(0).map(() => ({id: 0, duration: 0}))
+            );
+            patientQueue = [];
+            nextPatientId = 1001;
+            timeStepCounter = 0;
+            totalPatientsScheduled = 0;
+            totalWaitSteps = 0;
+            cumulativeReward = 0;
+            logEvent("System initialized. Ready for new requests.", 'system');
+            renderSchedule();
+            updateMetrics();
+        }
+
+        function logEvent(message, type = 'info') {
+            const logElement = document.getElementById('simulationLog');
+            const now = new Date().toLocaleTimeString();
+            let color = 'text-gray-700';
+            if (type === 'agent') color = 'text-blue-600';
+            if (type === 'success') color = 'text-green-600';
+            if (type === 'error') color = 'text-red-600';
+            if (type === 'system') color = 'text-purple-600';
+            
+            const entry = `<div class="${color} break-words"><span>[T:${timeStepCounter}] [${now}]</span> ${message}</div>`;
+            logElement.innerHTML = entry + logElement.innerHTML;
+        }
+
+        function calculateMetrics() {
+            let bookedSlots = 0;
+            let totalAvailableSlots = NUM_PROVIDERS * DAILY_SLOTS;
+            
+            schedule.forEach(provider => {
+                provider.forEach(slot => {
+                    if (slot.id !== 0) bookedSlots++;
+                });
+            });
+
+            // Calculate current Idle Time Penalty (Simple: count currently empty slots)
+            const idleSlots = totalAvailableSlots - bookedSlots;
+            cumulativeReward -= idleSlots * C_IDLE_SLOT;
+
+            // Update patient wait time
+            patientQueue.forEach(p => {
+                totalWaitSteps++; // Increment wait steps for every patient in queue per step
+            });
+            
+            const utilization = (bookedSlots / totalAvailableSlots) * 100;
+            const avgWaitSteps = totalWaitSteps / (totalPatientsScheduled || 1);
+
+            return { bookedSlots, utilization: utilization.toFixed(1), avgWaitSteps: avgWaitSteps.toFixed(1), idleSlots };
+        }
+
+        function updateMetrics() {
+            const metrics = calculateMetrics();
+            const metricsHtml = `
+                <p><strong>Time Step:</strong> ${timeStepCounter}</p>
+                <p><strong>Cumulative Reward:</strong> <span class="text-xl font-bold ${cumulativeReward > 0 ? 'text-green-600' : 'text-red-600'}">${cumulativeReward.toFixed(2)}</span></p>
+                <p><strong>Patients Scheduled:</strong> ${totalPatientsScheduled}</p>
+                <p><strong>Queue Size:</strong> ${patientQueue.length}</p>
+                <p><strong>Provider Utilization:</strong> ${metrics.utilization}%</p>
+                <p><strong>Avg Wait Time (Steps):</strong> ${metrics.avgWaitSteps}</p>
+            `;
+            document.getElementById('metricsDisplay').innerHTML = metricsHtml;
+        }
+
+        // --- SCHEDULING LOGIC (Simulated DQN Agent Policy) ---
+
+        function findBestSlot(patient) {
+            const durationSlots = patient.duration / APPOINTMENT_SLOT_DURATION;
+            let bestSlot = null;
+            let earliestAvailableTime = Infinity;
+
+            for (let pIdx = 0; pIdx < NUM_PROVIDERS; pIdx++) {
+                const providerSchedule = schedule[pIdx];
+                
+                for (let sIdx = 0; sIdx <= DAILY_SLOTS - durationSlots; sIdx++) {
+                    let isAvailable = true;
+                    // Check required consecutive slots
+                    for (let i = 0; i < durationSlots; i++) {
+                        if (providerSchedule[sIdx + i].id !== 0) {
+                            isAvailable = false;
+                            break;
+                        }
+                    }
+
+                    if (isAvailable) {
+                        // Found an available slot. Since we iterate linearly (sIdx=0 is earliest),
+                        // the first one found is the earliest. This is a greedy heuristic.
+                        if (sIdx < earliestAvailableTime) {
+                            earliestAvailableTime = sIdx;
+                            bestSlot = { providerIndex: pIdx, slotIndex: sIdx, durationSlots };
+                            // Stop checking providers once an optimal earliest slot is found.
+                            // For a true DQN, it would check the Q-value for all available slots.
+                            return bestSlot; 
+                        }
+                    }
+                }
+            }
+            return bestSlot;
+        }
+
+        function assignSlot(patient, bestSlot) {
+            const { providerIndex, slotIndex, durationSlots } = bestSlot;
+            const pId = patient.id;
+
+            // 1. Book the consecutive slots
+            for (let i = 0; i < durationSlots; i++) {
+                schedule[providerIndex][slotIndex + i] = { id: pId, duration: durationSlots };
+            }
+
+            // 2. Remove patient from queue and update metrics
+            patientQueue = patientQueue.filter(p => p.id !== pId);
+            totalPatientsScheduled++;
+            
+            // Calculate Reward/Penalty (The DQN agent's goal)
+            const waitSteps = timeStepCounter - patient.arrivalStep;
+            
+            // Success Bonus
+            let reward = R_SUCCESS_BASE * (patient.priority / 5.0); 
+
+            // Wait Time Penalty
+            const maxWaitSteps = patient.maxLeadTimeDays * (DAILY_SLOTS / 4); // Roughly 8 steps/day
+            const waitPenaltyFactor = Math.max(0, waitSteps / maxWaitSteps); // Normalized penalty
+            
+            reward -= C_WAIT_STEP * waitSteps;                  // General cost of waiting
+            reward -= C_LOST_PATIENT * waitPenaltyFactor;       // Penalty for poor lead time management
+
+            cumulativeReward += reward;
+
+            logEvent(`P${pId} (Priority ${patient.priority}) scheduled by agent to Provider ${providerIndex + 1}, Slot ${slotIndex} for ${patient.duration} min. Reward: ${reward.toFixed(2)}`, 'success');
+            renderSchedule();
+        }
+
+        function handleHoldAction(patient) {
+            const waitSteps = timeStepCounter - patient.arrivalStep;
+            const reward = -(0.1 * waitSteps);
+            cumulativeReward += reward;
+
+            logEvent(`P${patient.id} held in queue. Cumulative Hold Penalty: ${reward.toFixed(2)}`, 'agent');
+        }
+
+        // --- UI AND RENDERING ---
+
+        function requestAppointment() {
+            timeStepCounter++; // Advance time step when a decision is made/requested
+            
+            const priority = parseInt(document.getElementById('priority').value);
+            const duration = parseInt(document.getElementById('duration').value);
+            const maxLeadTimeDays = parseInt(document.getElementById('maxLeadTime').value);
+            
+            const newPatient = {
+                id: nextPatientId++,
+                priority,
+                duration,
+                maxLeadTimeDays,
+                arrivalStep: timeStepCounter
+            };
+
+            logEvent(`New request (P${newPatient.id}): Priority ${priority}, Duration ${duration} min. Max wait: ${maxLeadTimeDays} days.`, 'info');
+
+            if (patientQueue.length >= MAX_QUEUE_SIZE) {
+                logEvent("Queue is full! Request rejected (major penalty in RL model).", 'error');
+                // Severe penalty for queue overflow
+                cumulativeReward -= 50; 
+                return;
+            }
+
+            patientQueue.push(newPatient);
+
+            // --- AGENT DECISION (Triggering the policy on the head of the queue) ---
+            const patientToSchedule = patientQueue[0];
+
+            const recommendation = findBestSlot(patientToSchedule);
+
+            if (recommendation) {
+                assignSlot(patientToSchedule, recommendation);
+            } else {
+                // If no immediate slot is found, the agent chooses the 'HOLD' action
+                handleHoldAction(patientToSchedule);
+            }
+            
+            updateMetrics();
+        }
+
+        function simulateTimeStep() {
+             if (timeStepCounter === 0) {
+                logEvent("System must process at least one request before simulating time.", 'error');
+                return;
+            }
+            timeStepCounter++;
+            
+            // --- Simulate Slot Completion (Service time realization) ---
+            let clearedSlots = 0;
+            
+            // In a real simulation, slots would be cleared based on time. 
+            // Here, we simplify by clearing the *first* occupied slot for each provider.
+            schedule.forEach((provider, pIdx) => {
+                for (let sIdx = 0; sIdx < DAILY_SLOTS; sIdx++) {
+                    if (provider[sIdx].id !== 0) {
+                        // Only clear the start slot of a booking block
+                        if (sIdx === 0 || provider[sIdx - 1].id !== provider[sIdx].id) {
+                            const pId = provider[sIdx].id;
+                            const durationSlots = provider[sIdx].duration;
+                            
+                            // Clear the entire booking block
+                            for (let i = 0; i < durationSlots; i++) {
+                                if (sIdx + i < DAILY_SLOTS) {
+                                    provider[sIdx + i] = {id: 0, duration: 0};
+                                }
+                            }
+                            clearedSlots++;
+                            logEvent(`P${pId} appointment finished by Provider ${pIdx + 1}. Slots cleared.`, 'system');
+                            break; // Move to next provider
+                        }
+                    }
+                }
+            });
+            
+            if (clearedSlots === 0) {
+                logEvent("No appointments were cleared this step. Providers may be idle or schedule is empty.", 'system');
+            }
+
+            // Update penalties for held patients
+            if (patientQueue.length > 0) {
+                patientQueue.forEach(p => {
+                    const waitSteps = timeStepCounter - p.arrivalStep;
+                    const reward = -(0.05); // Small, continuous penalty for holding
+                    cumulativeReward += reward;
+                });
+                logEvent(`Queue holds ${patientQueue.length} patients. Continuous penalty applied.`, 'agent');
+            }
+
+            renderSchedule();
+            updateMetrics();
+        }
+
+
+        function renderSchedule() {
+            const container = document.getElementById('providerSchedules');
+            container.innerHTML = '';
+            
+            schedule.forEach((providerSchedule, pIdx) => {
+                const providerDiv = document.createElement('div');
+                providerDiv.className = 'p-4 bg-gray-100 rounded-lg shadow-inner';
+                providerDiv.innerHTML = `<h3 class="text-lg font-medium mb-2 text-teal-600">Provider ${pIdx + 1}</h3>`;
+                
+                const grid = document.createElement('div');
+                grid.className = 'slot-grid';
+                
+                let currentPatientId = 0;
+                let currentPatientDuration = 0;
+                
+                providerSchedule.forEach((slot, sIdx) => {
+                    const slotDiv = document.createElement('div');
+                    slotDiv.className = 'slot transition-colors';
+                    
+                    if (slot.id === 0) {
+                        // Available Slot
+                        slotDiv.classList.add('slot-available');
+                        slotDiv.textContent = `${sIdx*APPOINTMENT_SLOT_DURATION}m`; // Show start time in minutes
+                        // In a real application, clicking an available slot could manually schedule
+                    } else {
+                        // Booked Slot
+                        slotDiv.classList.add('slot-booked');
+                        slotDiv.textContent = `P${slot.id}`;
+                    }
+                    grid.appendChild(slotDiv);
+                });
+                
+                providerDiv.appendChild(grid);
+                container.appendChild(providerDiv);
+            });
+        }
+        
+        // Initialize the app when the page loads
+        document.addEventListener('DOMContentLoaded', initEnvironment);
+    </script>
+</body>
+</html>

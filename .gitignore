@@ -1,0 +1,17 @@
+# Virtual Environment
+venv/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Stable Baselines3 logs and temporary files
+dqn_scheduling_logs/
+
+# Optional: The large trained model file itself. 
+# If you want to keep the model in Git, delete the line below.
+dqn_scheduler_model.zip
+
+# Operating system files
+.DS_Store
+Thumbs.db
